@@ -1,0 +1,62 @@
+name: Build WinOverview (Windows)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run unit tests
+        run: cargo test --verbose
+
+      - name: Build release binary
+        run: cargo build --release --verbose
+
+      - name: Prepare release package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target\release\WinOverview.exe dist\WinOverview.exe
+          $hash = (Get-FileHash dist\WinOverview.exe -Algorithm SHA256).Hash
+          "$hash  WinOverview.exe" | Out-File -Encoding ascii dist\SHA256SUMS.txt
+          Get-Item dist\WinOverview.exe | Select-Object Name, Length
+          Get-Content dist\SHA256SUMS.txt
+
+      - name: Upload WinOverview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinOverview-win64
+          path: |
+            dist/WinOverview.exe
+            dist/SHA256SUMS.txt
+
+      - name: Publish rolling release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: WinOverview (Latest Windows 11 Build)
+          body: |
+            Automated Windows 11 x64 release build of **WinOverview** (Native Rust GNOME 48+ Activities Overview).
+            - Zero DLL injection
+            - Hardware-accelerated DWM live thumbnails + Direct2D Adwaita Dark UI
+            - Built from commit `${{ github.sha }}`
+          prerelease: false
+          files: |
+            dist/WinOverview.exe
+            dist/SHA256SUMS.txt
